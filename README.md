@@ -1,3 +1,6 @@
+> [!TIP]
+> [GitHub Actions workflow lockfiles are generally available](https://github.blog/changelog/2026-10-28-github-actions-workflow-lockfiles-are-generally-available/) - you should probably be using that instead of this.
+
 ## gh-act
 
 > ✨ A GitHub (gh) CLI extension to manage, update and pin your GitHub Actions.

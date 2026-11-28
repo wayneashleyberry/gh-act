@@ -1,107 +1,107 @@
 version: "2"
 linters:
-  enable:
-    - asasalint
-    - asciicheck
-    - bidichk
-    - bodyclose
-    - canonicalheader
-    - containedctx
-    - contextcheck
-    - copyloopvar
-    - decorder
-    - dogsled
-    - dupl
-    - dupword
-    - durationcheck
-    - errchkjson
-    - errname
-    - errorlint
-    - exhaustive
-    - fatcontext
-    - ginkgolinter
-    - gocheckcompilerdirectives
-    - gochecksumtype
-    - goconst
-    - gocritic
-    - gocyclo
-    - godot
-    - godox
-    - goheader
-    - gomoddirectives
-    - gomodguard_v2
-    - goprintffuncname
-    - gosec
-    - gosmopolitan
-    - grouper
-    - importas
-    - inamedparam
-    - interfacebloat
-    - intrange
-    - ireturn
-    - loggercheck
-    - maintidx
-    - makezero
-    - mirror
-    - misspell
-    - musttag
-    - nakedret
-    - nilerr
-    - nilnil
-    - nlreturn
-    - noctx
-    - nolintlint
-    - nonamedreturns
-    - nosprintfhostport
-    - perfsprint
-    - prealloc
-    - predeclared
-    - promlinter
-    - protogetter
-    - reassign
-    - revive
-    - rowserrcheck
-    - sloglint
-    - spancheck
-    - sqlclosecheck
-    - staticcheck
-    - tagalign
-    - testableexamples
-    - testifylint
-    - thelper
-    - unconvert
-    - unparam
-    - usestdlibvars
-    - wastedassign
-    - whitespace
-    - wsl_v5
-    - zerologlint
-  exclusions:
-    generated: lax
-    presets:
-      - comments
-      - common-false-positives
-      - legacy
-      - std-error-handling
-    rules:
-      # Repeated literals in table-driven tests are clearer inline than as
-      # extracted constants.
-      - path: _test\.go
-        linters:
-          - goconst
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
+    enable:
+        - asasalint
+        - asciicheck
+        - bidichk
+        - bodyclose
+        - canonicalheader
+        - containedctx
+        - contextcheck
+        - copyloopvar
+        - decorder
+        - dogsled
+        - dupl
+        - dupword
+        - durationcheck
+        - errchkjson
+        - errname
+        - errorlint
+        - exhaustive
+        - fatcontext
+        - ginkgolinter
+        - gocheckcompilerdirectives
+        - gochecksumtype
+        - goconst
+        - gocritic
+        - gocyclo
+        - godot
+        - godox
+        - goheader
+        - gomoddirectives
+        - gomodguard_v2
+        - goprintffuncname
+        - gosec
+        - gosmopolitan
+        - grouper
+        - importas
+        - inamedparam
+        - interfacebloat
+        - intrange
+        - ireturn
+        - loggercheck
+        - maintidx
+        - makezero
+        - mirror
+        - misspell
+        - musttag
+        - nakedret
+        - nilerr
+        - nilnil
+        - nlreturn
+        - noctx
+        - nolintlint
+        - nonamedreturns
+        - nosprintfhostport
+        - perfsprint
+        - prealloc
+        - predeclared
+        - promlinter
+        - protogetter
+        - reassign
+        - revive
+        - rowserrcheck
+        - sloglint
+        - spancheck
+        - sqlclosecheck
+        - staticcheck
+        - tagalign
+        - testableexamples
+        - testifylint
+        - thelper
+        - unconvert
+        - unparam
+        - usestdlibvars
+        - wastedassign
+        - whitespace
+        - wsl_v5
+        - zerologlint
+    exclusions:
+        generated: lax
+        presets:
+            - comments
+            - common-false-positives
+            - legacy
+            - std-error-handling
+        rules:
+            # Repeated literals in table-driven tests are clearer inline than as
+            # extracted constants.
+            - path: _test\.go
+              linters:
+                  - goconst
+        paths:
+            - third_party$
+            - builtin$
+            - examples$
 formatters:
-  enable:
-    - gci
-    - gofmt
-    - gofumpt
-    - goimports
-  exclusions:
-    generated: lax
-    paths:
-      - third_party$
-      - builtin$
-      - examples$
+    enable:
+        - gci
+        - gofmt
+        - gofumpt
+        - goimports
+    exclusions:
+        generated: lax
+        paths:
+            - third_party$
+            - builtin$
+            - examples$
