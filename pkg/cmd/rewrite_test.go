@@ -141,3 +141,25 @@ func TestAtomicWriteFile(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
 }
+
+func TestRewriteFileUpdateLockedWritesPlainTags(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "wf.yml")
+
+	content := "steps:\n  - uses: actions/checkout@abc123 # v3.0.0\n  - uses: actions/setup-go@v4\n"
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	pinned := actionAt(2)
+	pinned.VersionStyle = PinnedVersion
+	pinned.LatestVersionTag = tag("v4.0.0", "deadbeef")
+
+	major := actionAt(3)
+	major.Repo = "setup-go"
+	major.LatestVersionTag = tag("v5.1.0", "feedface")
+
+	require.NoError(t, rewriteFile(path, []ParsedAction{pinned, major}, modeUpdateLocked, false))
+
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, "steps:\n  - uses: actions/checkout@v4.0.0\n  - uses: actions/setup-go@v5\n", string(got))
+}

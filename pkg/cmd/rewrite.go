@@ -15,6 +15,18 @@ import (
 // applyRewrite resolves every action in the repository and rewrites each file
 // according to mode. It is shared by the pin and update commands.
 func applyRewrite(ctx context.Context, mode rewriteMode, dryRun bool, opts CollectOptions) error {
+	// With a workflow lockfile, pinning is `gh actions-lock`'s job, and updates
+	// write plain tags then relock the already-onboarded workflows.
+	locked := hasLockfile()
+
+	if locked {
+		if mode == modePin {
+			return runLock(ctx, dryRun)
+		}
+
+		mode = modeUpdateLocked
+	}
+
 	client, err := api.NewClient()
 	if err != nil {
 		return fmt.Errorf("create github client: %w", err)
@@ -43,6 +55,10 @@ func applyRewrite(ctx context.Context, mode rewriteMode, dryRun bool, opts Colle
 		}
 	}
 
+	if locked {
+		return runLock(ctx, dryRun, "--no-onboard")
+	}
+
 	return nil
 }
 
@@ -58,6 +74,9 @@ const (
 	// modeUpdatePin updates each action to the latest version and pins it to a
 	// SHA.
 	modeUpdatePin
+	// modeUpdateLocked updates each action to the latest version as a plain
+	// tag, never a SHA, because the workflow lockfile pins the commit.
+	modeUpdateLocked
 )
 
 // errNoResolvedTag indicates an action could not be rewritten because the
@@ -76,6 +95,22 @@ func usesString(action ParsedAction, mode rewriteMode) (string, error) {
 		}
 
 		return pinnedUses(action, action.PinVersionTag)
+	case modeUpdateLocked:
+		if action.LatestVersionTag == nil {
+			return "", fmt.Errorf("%w: %s", errNoResolvedTag, action.ActionReference())
+		}
+
+		version := action.LatestVersionTag.GetName()
+
+		if action.VersionStyle != PinnedVersion {
+			var err error
+
+			if version, err = action.NewVersionString(); err != nil {
+				return "", fmt.Errorf("new version string: %w", err)
+			}
+		}
+
+		return fmt.Sprintf("uses: %s@%s", action.ActionReference(), version), nil
 	case modeUpdate:
 		if action.VersionStyle == PinnedVersion {
 			return pinnedUses(action, action.LatestVersionTag)

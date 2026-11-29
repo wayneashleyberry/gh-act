@@ -47,6 +47,16 @@ You should keep your GitHub Actions up to date, and pinned, but this makes them 
 commands skip local and Docker references, since they cannot be pinned to a
 release.
 
+### Workflow lockfiles (`actions.lock`)
+
+If `.github/workflows/actions.lock` exists (see [`gh actions-lock`](https://github.com/github/gh-actions-lock)), the lockfile pins the commits, so `gh-act` changes behaviour:
+
+- `gh act update` writes plain tags (`actions/checkout@v5.0.0`), never SHAs, and `--pin` is ignored. Existing SHA pins become tags. It then runs `gh actions-lock --no-onboard` to refresh the lockfile, including transitive dependencies, without onboarding new workflows.
+- `gh act pin` simply runs `gh actions-lock`.
+- `--dry-run` prints the `gh actions-lock` command instead of running it.
+
+Never edit the lockfile by hand; `gh-act` edits the `uses:` lines and lets `gh actions-lock` regenerate it. This requires the extension: `gh extension install github/gh-actions-lock`.
+
 ### Excluding an action (`# nopin`)
 
 Add `nopin` to an action's trailing comment to opt that single reference out of
