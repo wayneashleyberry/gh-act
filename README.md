@@ -65,7 +65,7 @@ A typical flow is to run `gh actions-lock` once to onboard, then use `gh act upd
 
 When `.github/workflows/actions.lock` exists, `gh-act` changes behaviour:
 
-- `gh act update` writes the exact latest tag (`actions/checkout@v5.1.0`), never a SHA or floating ref like `@v5`, and `--pin` is ignored. Existing SHA pins become tags. It then runs `gh actions-lock --no-onboard` to refresh the lockfile, including transitive dependencies, without onboarding new workflows.
+- `gh act update` writes the exact latest release tag (`actions/checkout@v5.1.0`), never a SHA or floating ref like `@v5`, and `--pin` is ignored. If a repository only publishes floating tags, the action is skipped with a warning. Existing SHA pins become tags. It then runs `gh actions-lock --no-onboard` to refresh the lockfile, including transitive dependencies, without onboarding new workflows.
 - `gh act pin` simply runs `gh actions-lock`, and rejects `--only`/`--exclude` since the extension can't be scoped that way.
 - `--dry-run` prints the `gh actions-lock` command instead of running it.
 - The SHA pinning and branch reference examples elsewhere in this README apply to repositories without a lockfile.

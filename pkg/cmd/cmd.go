@@ -338,7 +338,7 @@ func selectLatestAndPin(parsed ParsedAction, currentVersion *semver.Version, tag
 			continue
 		}
 
-		if latestVersion == nil || tagVersion.GreaterThan(latestVersion) {
+		if latestVersion == nil || tagVersion.GreaterThan(latestVersion) || prefersFullTag(tagVersion, tag, latestVersion, latestTag) {
 			latestVersion = tagVersion
 			latestTag = tag
 		}
@@ -354,6 +354,12 @@ func selectLatestAndPin(parsed ParsedAction, currentVersion *semver.Version, tag
 	}
 
 	return latestTag, pinTag, nil
+}
+
+// prefersFullTag reports whether tag is an equal-version alias of latestTag
+// that is fully qualified (v5.0.0) where latestTag is floating (v5).
+func prefersFullTag(version *semver.Version, tag *api.Tag, latestVersion *semver.Version, latestTag *api.Tag) bool {
+	return version.Equal(latestVersion) && fullSemverRegex.MatchString(tag.GetName()) && !fullSemverRegex.MatchString(latestTag.GetName())
 }
 
 // nextVersionForStyle returns the exclusive upper bound used to keep a pin
@@ -420,7 +426,7 @@ func resolveBranchReference(ctx context.Context, parsed ParsedAction, client api
 			continue
 		}
 
-		if latestVersion == nil || tagVersion.GreaterThan(latestVersion) {
+		if latestVersion == nil || tagVersion.GreaterThan(latestVersion) || prefersFullTag(tagVersion, tag, latestVersion, latestTag) {
 			latestVersion = tagVersion
 			latestTag = tag
 		}

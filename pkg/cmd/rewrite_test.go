@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Masterminds/semver/v3"
 	"github.com/stretchr/testify/require"
 	"github.com/wayneashleyberry/gh-act/pkg/api"
 	"gopkg.in/yaml.v3"
@@ -162,4 +163,45 @@ func TestRewriteFileUpdateLockedWritesExactTags(t *testing.T) {
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
 	require.Equal(t, "steps:\n  - uses: actions/checkout@v4.0.0\n  - uses: actions/setup-go@v5.1.0\n", string(got))
+}
+
+func TestRewriteFileUpdateLockedSkipsFloatingTag(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "wf.yml")
+
+	content := "steps:\n  - uses: actions/checkout@v4\n"
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	action := actionAt(2)
+	action.LatestVersionTag = tag("v5", "deadbeef")
+
+	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdateLocked, false))
+
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, content, string(got))
+}
+
+func TestSelectLatestPrefersFullTag(t *testing.T) {
+	for _, order := range [][]string{{"v5", "v5.0.0"}, {"v5.0.0", "v5"}} {
+		tags := make([]api.Tag, 0, len(order))
+		for _, name := range order {
+			tags = append(tags, *tag(name, "sha-"+name))
+		}
+
+		parsed := ParsedAction{VersionStyle: SemanticVersionMajorComponentOnly, CurrentVersionTag: &tags[0]}
+
+		latest, _, err := selectLatestAndPin(parsed, semverMust(t, "v5"), tags)
+		require.NoError(t, err)
+		require.Equal(t, "v5.0.0", latest.GetName(), order)
+	}
+}
+
+func semverMust(t *testing.T, v string) *semver.Version {
+	t.Helper()
+
+	version, err := semver.NewVersion(v)
+	require.NoError(t, err)
+
+	return version
 }

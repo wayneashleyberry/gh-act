@@ -91,6 +91,10 @@ const (
 // required tag was never resolved (for example a repo with only pre-releases).
 var errNoResolvedTag = errors.New("no resolved tag available for action")
 
+// errNoFullTag indicates the latest release is only published as a floating tag
+// (e.g. v5), which a sticky lockfile would never re-resolve.
+var errNoFullTag = errors.New("no fully qualified release tag available")
+
 // usesString builds the `uses: owner/repo@ref # comment` text for an action in
 // the given mode. It never dereferences a nil tag.
 func usesString(action ParsedAction, mode rewriteMode) (string, error) {
@@ -108,6 +112,10 @@ func usesString(action ParsedAction, mode rewriteMode) (string, error) {
 		// `gh actions-lock` re-resolves it, since it keeps existing locks sticky.
 		if action.LatestVersionTag == nil {
 			return "", fmt.Errorf("%w: %s", errNoResolvedTag, action.ActionReference())
+		}
+
+		if !fullSemverRegex.MatchString(action.LatestVersionTag.GetName()) {
+			return "", fmt.Errorf("%w: %s (latest is %s)", errNoFullTag, action.ActionReference(), action.LatestVersionTag.GetName())
 		}
 
 		return fmt.Sprintf("uses: %s@%s", action.ActionReference(), action.LatestVersionTag.GetName()), nil
@@ -174,6 +182,12 @@ func rewriteFile(filePath string, actions []ParsedAction, mode rewriteMode, dryR
 		uses, err := usesString(action, mode)
 		if err != nil {
 			// Skip actions we cannot safely rewrite rather than corrupt the file.
+			if errors.Is(err, errNoFullTag) {
+				slog.Warn("skipping action update", slog.String("error.message", err.Error()))
+
+				continue
+			}
+
 			slog.Debug("skipping action during rewrite", slog.String("action", action.ActionReference()), slog.String("error.message", err.Error()))
 
 			continue
