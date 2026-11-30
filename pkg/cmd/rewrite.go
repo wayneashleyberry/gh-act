@@ -15,6 +15,33 @@ import (
 // applyRewrite resolves every action in the repository and rewrites each file
 // according to mode. It is shared by the pin and update commands.
 func applyRewrite(ctx context.Context, mode rewriteMode, dryRun bool, opts CollectOptions) error {
+	// With a workflow lockfile, pinning is `gh actions-lock`'s job, and updates
+	// write plain tags in onboarded workflows then relock them.
+	onboarded, err := lockedWorkflows()
+	if err != nil {
+		return err
+	}
+
+	locked := onboarded != nil
+
+	if locked {
+		if mode == modePin && (len(opts.Filters) > 0 || len(opts.ExcludeFilters) > 0) {
+			return errors.New("--only and --exclude are not supported with a workflow lockfile; run gh actions-lock directly")
+		}
+
+		// Check before rewriting anything, so a missing extension never leaves
+		// workflows out of sync with the lockfile.
+		if !dryRun {
+			if err := actionsLockInstalled(ctx); err != nil {
+				return err
+			}
+		}
+
+		if mode == modePin {
+			return runLock(ctx, dryRun)
+		}
+	}
+
 	client, err := api.NewClient()
 	if err != nil {
 		return fmt.Errorf("create github client: %w", err)
@@ -38,9 +65,17 @@ func applyRewrite(ctx context.Context, mode rewriteMode, dryRun bool, opts Colle
 	for _, filePath := range files {
 		slog.Debug("rewriting file", slog.String("file.path", filePath), slog.Int("action.count", len(byFile[filePath])))
 
-		if err := rewriteFile(filePath, byFile[filePath], mode, dryRun); err != nil {
+		if err := rewriteFile(filePath, byFile[filePath], mode, onboarded[filePath], dryRun); err != nil {
 			return fmt.Errorf("rewrite %q: %w", filePath, err)
 		}
+	}
+
+	if locked {
+		return runLock(ctx, dryRun, "--no-onboard")
+	}
+
+	if mode == modePin || mode == modeUpdatePin {
+		suggestLockfile()
 	}
 
 	return nil
@@ -58,11 +93,18 @@ const (
 	// modeUpdatePin updates each action to the latest version and pins it to a
 	// SHA.
 	modeUpdatePin
+	// modeUpdateLocked updates each action to the exact latest tag, never a
+	// SHA or floating ref, because the workflow lockfile pins the commit.
+	modeUpdateLocked
 )
 
 // errNoResolvedTag indicates an action could not be rewritten because the
 // required tag was never resolved (for example a repo with only pre-releases).
 var errNoResolvedTag = errors.New("no resolved tag available for action")
+
+// errNoFullTag indicates the latest release is only published as a floating tag
+// (e.g. v5), which a sticky lockfile would never re-resolve.
+var errNoFullTag = errors.New("no fully qualified release tag available")
 
 // usesString builds the `uses: owner/repo@ref # comment` text for an action in
 // the given mode. It never dereferences a nil tag.
@@ -76,6 +118,18 @@ func usesString(action ParsedAction, mode rewriteMode) (string, error) {
 		}
 
 		return pinnedUses(action, action.PinVersionTag)
+	case modeUpdateLocked:
+		// The exact tag name (never a floating @v5) so the text changes and
+		// `gh actions-lock` re-resolves it, since it keeps existing locks sticky.
+		if action.LatestVersionTag == nil {
+			return "", fmt.Errorf("%w: %s", errNoResolvedTag, action.ActionReference())
+		}
+
+		if !fullSemverRegex.MatchString(action.LatestVersionTag.GetName()) {
+			return "", fmt.Errorf("%w: %s (latest is %s)", errNoFullTag, action.ActionReference(), action.LatestVersionTag.GetName())
+		}
+
+		return fmt.Sprintf("uses: %s@%s", action.ActionReference(), action.LatestVersionTag.GetName()), nil
 	case modeUpdate:
 		if action.VersionStyle == PinnedVersion {
 			return pinnedUses(action, action.LatestVersionTag)
@@ -101,9 +155,11 @@ func pinnedUses(action ParsedAction, tag *api.Tag) (string, error) {
 }
 
 // rewriteFile applies the requested rewrite to every action in a single file.
-// When dryRun is true it prints a diff instead of writing. Writes are atomic
+// When locked is true (the file is onboarded to the workflow lockfile), actions
+// other than reusable workflow calls are written as plain tags instead. When
+// dryRun is true it prints a diff instead of writing. Writes are atomic
 // and preserve the file's original line endings and trailing newline.
-func rewriteFile(filePath string, actions []ParsedAction, mode rewriteMode, dryRun bool) error {
+func rewriteFile(filePath string, actions []ParsedAction, mode rewriteMode, locked, dryRun bool) error {
 	if len(actions) == 0 {
 		return nil
 	}
@@ -136,9 +192,20 @@ func rewriteFile(filePath string, actions []ParsedAction, mode rewriteMode, dryR
 			return fmt.Errorf("no 'uses:' found on line %d of %q", action.Node.Line, filePath)
 		}
 
-		uses, err := usesString(action, mode)
+		actionMode := mode
+		if locked && !isReusableWorkflow(action) {
+			actionMode = modeUpdateLocked
+		}
+
+		uses, err := usesString(action, actionMode)
 		if err != nil {
 			// Skip actions we cannot safely rewrite rather than corrupt the file.
+			if errors.Is(err, errNoFullTag) {
+				slog.Warn("skipping action update", slog.String("error.message", err.Error()))
+
+				continue
+			}
+
 			slog.Debug("skipping action during rewrite", slog.String("action", action.ActionReference()), slog.String("error.message", err.Error()))
 
 			continue
