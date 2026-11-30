@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -41,4 +42,37 @@ func TestHasLockfile(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(lockfilePath), 0o750))
 	require.NoError(t, os.WriteFile(lockfilePath, nil, 0o600))
 	require.True(t, hasLockfile())
+}
+
+func TestSuggestLockfile(t *testing.T) {
+	capture := func(t *testing.T) string {
+		t.Helper()
+
+		r, w, err := os.Pipe()
+		require.NoError(t, err)
+
+		orig := os.Stderr
+		os.Stderr = w
+
+		suggestLockfile()
+
+		os.Stderr = orig
+
+		require.NoError(t, w.Close())
+
+		out, err := io.ReadAll(r)
+		require.NoError(t, err)
+
+		return string(out)
+	}
+
+	t.Chdir(t.TempDir())
+	t.Setenv("CI", "")
+	require.Empty(t, capture(t), "no workflows directory")
+
+	require.NoError(t, os.MkdirAll(filepath.Dir(lockfilePath), 0o750))
+	require.Contains(t, capture(t), "gh actions-lock")
+
+	t.Setenv("CI", "true")
+	require.Empty(t, capture(t), "quiet in CI")
 }

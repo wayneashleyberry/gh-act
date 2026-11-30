@@ -58,6 +58,8 @@ If `.github/workflows/actions.lock` exists (see [`gh actions-lock`](https://gith
 - `gh act pin` simply runs `gh actions-lock`.
 - `--dry-run` prints the `gh actions-lock` command instead of running it.
 
+Without a lockfile, `pin` and `update --pin` print a one-line tip (to stderr, and not when `CI` is set) recommending `gh actions-lock`.
+
 Never edit the lockfile by hand; `gh-act` edits the `uses:` lines and lets `gh actions-lock` regenerate it. This requires the extension: `gh extension install github/gh-actions-lock`.
 
 ### Excluding an action (`# nopin`)

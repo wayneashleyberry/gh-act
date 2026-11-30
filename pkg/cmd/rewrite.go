@@ -59,6 +59,10 @@ func applyRewrite(ctx context.Context, mode rewriteMode, dryRun bool, opts Colle
 		return runLock(ctx, dryRun, "--no-onboard")
 	}
 
+	if mode == modePin || mode == modeUpdatePin {
+		suggestLockfile()
+	}
+
 	return nil
 }
 

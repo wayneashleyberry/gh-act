@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	gh "github.com/cli/go-gh/v2"
@@ -24,6 +25,20 @@ func hasLockfile() bool {
 	_, err := os.Stat(lockfilePath)
 
 	return err == nil
+}
+
+// suggestLockfile prints a one-line tip to stderr for repositories with
+// workflows but no lockfile. It stays quiet in CI.
+func suggestLockfile() {
+	if os.Getenv("CI") != "" {
+		return
+	}
+
+	if info, err := os.Stat(filepath.Dir(lockfilePath)); err != nil || !info.IsDir() {
+		return
+	}
+
+	fmt.Fprintln(os.Stderr, "tip: lock workflow dependencies with gh actions-lock instead of SHA pins: https://gh.io/actions-lockfile")
 }
 
 // runLock runs `gh actions-lock`, or only prints the command when dryRun is set.
