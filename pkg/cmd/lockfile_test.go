@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -24,7 +25,13 @@ func TestPinActionsDelegatesToActionsLock(t *testing.T) {
 		return nil
 	}
 
-	t.Cleanup(func() { runActionsLock = orig })
+	origInstalled := actionsLockInstalled
+	actionsLockInstalled = func(context.Context) error { return nil }
+
+	t.Cleanup(func() {
+		runActionsLock = orig
+		actionsLockInstalled = origInstalled
+	})
 
 	require.NoError(t, PinActions(context.Background(), false, CollectOptions{}))
 	require.Equal(t, [][]string{nil}, got)
@@ -38,13 +45,46 @@ func TestPinActionsDelegatesToActionsLock(t *testing.T) {
 	require.Empty(t, got) // dry-run only prints
 }
 
-func TestHasLockfile(t *testing.T) {
+func TestLockedWorkflows(t *testing.T) {
 	t.Chdir(t.TempDir())
-	require.False(t, hasLockfile())
+
+	got, err := lockedWorkflows()
+	require.NoError(t, err)
+	require.Nil(t, got, "no lockfile")
 
 	require.NoError(t, os.MkdirAll(filepath.Dir(lockfilePath), 0o750))
-	require.NoError(t, os.WriteFile(lockfilePath, nil, 0o600))
-	require.True(t, hasLockfile())
+	require.NoError(t, os.WriteFile(lockfilePath, []byte("version: 'v0.0.3'\n"), 0o600))
+
+	got, err = lockedWorkflows()
+	require.NoError(t, err)
+	require.NotNil(t, got, "lockfile with no workflows still counts as present")
+	require.Empty(t, got)
+
+	lock := "version: 'v0.0.3'\nworkflows:\n    '.github/workflows/ci.yml':\n        - 'actions/checkout@v4.1.0'\n"
+	require.NoError(t, os.WriteFile(lockfilePath, []byte(lock), 0o600))
+
+	got, err = lockedWorkflows()
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{filepath.Clean(".github/workflows/ci.yml"): true}, got)
+
+	require.NoError(t, os.WriteFile(lockfilePath, []byte("workflows: [\n"), 0o600))
+
+	_, err = lockedWorkflows()
+	require.Error(t, err)
+}
+
+func TestApplyRewriteFailsFastWithoutExtension(t *testing.T) {
+	t.Chdir(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(lockfilePath), 0o750))
+	require.NoError(t, os.WriteFile(lockfilePath, []byte("version: 'v0.0.3'\n"), 0o600))
+
+	orig := actionsLockInstalled
+	actionsLockInstalled = func(context.Context) error { return errors.New("missing") }
+
+	t.Cleanup(func() { actionsLockInstalled = orig })
+
+	require.EqualError(t, UpdateActions(context.Background(), false, false, CollectOptions{}), "missing")
+	require.EqualError(t, PinActions(context.Background(), false, CollectOptions{}), "missing")
 }
 
 func TestSuggestLockfile(t *testing.T) {

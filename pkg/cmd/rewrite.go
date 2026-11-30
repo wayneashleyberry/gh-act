@@ -16,19 +16,30 @@ import (
 // according to mode. It is shared by the pin and update commands.
 func applyRewrite(ctx context.Context, mode rewriteMode, dryRun bool, opts CollectOptions) error {
 	// With a workflow lockfile, pinning is `gh actions-lock`'s job, and updates
-	// write plain tags then relock the already-onboarded workflows.
-	locked := hasLockfile()
+	// write plain tags in onboarded workflows then relock them.
+	onboarded, err := lockedWorkflows()
+	if err != nil {
+		return err
+	}
+
+	locked := onboarded != nil
 
 	if locked {
-		if mode == modePin {
-			if len(opts.Filters) > 0 || len(opts.ExcludeFilters) > 0 {
-				return errors.New("--only and --exclude are not supported with a workflow lockfile; run gh actions-lock directly")
-			}
-
-			return runLock(ctx, dryRun)
+		if mode == modePin && (len(opts.Filters) > 0 || len(opts.ExcludeFilters) > 0) {
+			return errors.New("--only and --exclude are not supported with a workflow lockfile; run gh actions-lock directly")
 		}
 
-		mode = modeUpdateLocked
+		// Check before rewriting anything, so a missing extension never leaves
+		// workflows out of sync with the lockfile.
+		if !dryRun {
+			if err := actionsLockInstalled(ctx); err != nil {
+				return err
+			}
+		}
+
+		if mode == modePin {
+			return runLock(ctx, dryRun)
+		}
 	}
 
 	client, err := api.NewClient()
@@ -54,7 +65,7 @@ func applyRewrite(ctx context.Context, mode rewriteMode, dryRun bool, opts Colle
 	for _, filePath := range files {
 		slog.Debug("rewriting file", slog.String("file.path", filePath), slog.Int("action.count", len(byFile[filePath])))
 
-		if err := rewriteFile(filePath, byFile[filePath], mode, dryRun); err != nil {
+		if err := rewriteFile(filePath, byFile[filePath], mode, onboarded[filePath], dryRun); err != nil {
 			return fmt.Errorf("rewrite %q: %w", filePath, err)
 		}
 	}
@@ -144,9 +155,11 @@ func pinnedUses(action ParsedAction, tag *api.Tag) (string, error) {
 }
 
 // rewriteFile applies the requested rewrite to every action in a single file.
-// When dryRun is true it prints a diff instead of writing. Writes are atomic
+// When locked is true (the file is onboarded to the workflow lockfile), actions
+// other than reusable workflow calls are written as plain tags instead. When
+// dryRun is true it prints a diff instead of writing. Writes are atomic
 // and preserve the file's original line endings and trailing newline.
-func rewriteFile(filePath string, actions []ParsedAction, mode rewriteMode, dryRun bool) error {
+func rewriteFile(filePath string, actions []ParsedAction, mode rewriteMode, locked, dryRun bool) error {
 	if len(actions) == 0 {
 		return nil
 	}
@@ -179,7 +192,12 @@ func rewriteFile(filePath string, actions []ParsedAction, mode rewriteMode, dryR
 			return fmt.Errorf("no 'uses:' found on line %d of %q", action.Node.Line, filePath)
 		}
 
-		uses, err := usesString(action, mode)
+		actionMode := mode
+		if locked && !isReusableWorkflow(action) {
+			actionMode = modeUpdateLocked
+		}
+
+		uses, err := usesString(action, actionMode)
 		if err != nil {
 			// Skip actions we cannot safely rewrite rather than corrupt the file.
 			if errors.Is(err, errNoFullTag) {

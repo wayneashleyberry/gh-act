@@ -688,7 +688,7 @@ jobs:
 	require.NotEmpty(t, checkoutUpdate.Node.Value)
 
 	// Update the file
-	err = rewriteFile(tmpFile.Name(), []ParsedAction{checkoutUpdate}, modeUpdate, false)
+	err = rewriteFile(tmpFile.Name(), []ParsedAction{checkoutUpdate}, modeUpdate, false, false)
 	require.NoError(t, err)
 
 	// Read the updated content
@@ -745,7 +745,7 @@ jobs:
 	require.Len(t, updates2, 1)
 
 	// Update the file
-	err = rewriteFile(tmpFile2.Name(), updates2, modeUpdate, false)
+	err = rewriteFile(tmpFile2.Name(), updates2, modeUpdate, false, false)
 	require.NoError(t, err)
 
 	// Read the updated content

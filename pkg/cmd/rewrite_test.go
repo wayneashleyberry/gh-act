@@ -40,7 +40,7 @@ func TestRewriteFilePreservesTrailingNewline(t *testing.T) {
 	action := actionAt(4)
 	action.LatestVersionTag = tag("v4.0.0", "deadbeef")
 
-	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdate, false))
+	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdate, false, false))
 
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -60,7 +60,7 @@ func TestRewriteFilePreservesCRLF(t *testing.T) {
 	action := actionAt(4)
 	action.LatestVersionTag = tag("v4.0.0", "deadbeef")
 
-	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdate, false))
+	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdate, false, false))
 
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -80,7 +80,7 @@ func TestRewriteFilePinMode(t *testing.T) {
 	action := actionAt(2)
 	action.PinVersionTag = tag("v4.2.0", "abc123sha")
 
-	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modePin, false))
+	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modePin, false, false))
 
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -101,7 +101,7 @@ func TestRewriteFileSkipsNilTag(t *testing.T) {
 	// LatestVersionTag deliberately left nil.
 
 	require.NotPanics(t, func() {
-		require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdatePin, false))
+		require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdatePin, false, false))
 	})
 
 	got, err := os.ReadFile(path)
@@ -119,7 +119,7 @@ func TestRewriteFileDryRunDoesNotWrite(t *testing.T) {
 	action := actionAt(2)
 	action.LatestVersionTag = tag("v4.0.0", "deadbeef")
 
-	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdate, true))
+	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdate, false, true))
 
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -158,7 +158,7 @@ func TestRewriteFileUpdateLockedWritesExactTags(t *testing.T) {
 	major.Repo = "setup-go"
 	major.LatestVersionTag = tag("v5.1.0", "feedface")
 
-	require.NoError(t, rewriteFile(path, []ParsedAction{pinned, major}, modeUpdateLocked, false))
+	require.NoError(t, rewriteFile(path, []ParsedAction{pinned, major}, modeUpdate, true, false))
 
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -175,7 +175,7 @@ func TestRewriteFileUpdateLockedSkipsFloatingTag(t *testing.T) {
 	action := actionAt(2)
 	action.LatestVersionTag = tag("v5", "deadbeef")
 
-	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdateLocked, false))
+	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdate, true, false))
 
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -204,4 +204,27 @@ func semverMust(t *testing.T, v string) *semver.Version {
 	require.NoError(t, err)
 
 	return version
+}
+
+func TestRewriteFileLockedKeepsReusableWorkflowPinned(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "wf.yml")
+
+	content := "jobs:\n  call:\n    uses: octo/shared/.github/workflows/ci.yml@abc123 # v1.0.0\n"
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+
+	action := ParsedAction{
+		Owner:            "octo",
+		Repo:             "shared",
+		Subpath:          ".github/workflows/ci.yml",
+		VersionStyle:     PinnedVersion,
+		Node:             yaml.Node{Line: 3},
+		LatestVersionTag: tag("v2.0.0", "def456"),
+	}
+
+	require.NoError(t, rewriteFile(path, []ParsedAction{action}, modeUpdate, true, false))
+
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, "jobs:\n  call:\n    uses: octo/shared/.github/workflows/ci.yml@def456 # v2.0.0\n", string(got))
 }
