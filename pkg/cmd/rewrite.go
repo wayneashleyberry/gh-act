@@ -21,6 +21,10 @@ func applyRewrite(ctx context.Context, mode rewriteMode, dryRun bool, opts Colle
 
 	if locked {
 		if mode == modePin {
+			if len(opts.Filters) > 0 || len(opts.ExcludeFilters) > 0 {
+				return errors.New("--only and --exclude are not supported with a workflow lockfile; run gh actions-lock directly")
+			}
+
 			return runLock(ctx, dryRun)
 		}
 
@@ -78,8 +82,8 @@ const (
 	// modeUpdatePin updates each action to the latest version and pins it to a
 	// SHA.
 	modeUpdatePin
-	// modeUpdateLocked updates each action to the latest version as a plain
-	// tag, never a SHA, because the workflow lockfile pins the commit.
+	// modeUpdateLocked updates each action to the exact latest tag, never a
+	// SHA or floating ref, because the workflow lockfile pins the commit.
 	modeUpdateLocked
 )
 
@@ -100,21 +104,13 @@ func usesString(action ParsedAction, mode rewriteMode) (string, error) {
 
 		return pinnedUses(action, action.PinVersionTag)
 	case modeUpdateLocked:
+		// The exact tag name (never a floating @v5) so the text changes and
+		// `gh actions-lock` re-resolves it, since it keeps existing locks sticky.
 		if action.LatestVersionTag == nil {
 			return "", fmt.Errorf("%w: %s", errNoResolvedTag, action.ActionReference())
 		}
 
-		version := action.LatestVersionTag.GetName()
-
-		if action.VersionStyle != PinnedVersion {
-			var err error
-
-			if version, err = action.NewVersionString(); err != nil {
-				return "", fmt.Errorf("new version string: %w", err)
-			}
-		}
-
-		return fmt.Sprintf("uses: %s@%s", action.ActionReference(), version), nil
+		return fmt.Sprintf("uses: %s@%s", action.ActionReference(), action.LatestVersionTag.GetName()), nil
 	case modeUpdate:
 		if action.VersionStyle == PinnedVersion {
 			return pinnedUses(action, action.LatestVersionTag)

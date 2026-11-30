@@ -29,6 +29,9 @@ func TestPinActionsDelegatesToActionsLock(t *testing.T) {
 	require.NoError(t, PinActions(context.Background(), false, CollectOptions{}))
 	require.Equal(t, [][]string{nil}, got)
 
+	require.Error(t, PinActions(context.Background(), false, CollectOptions{Filters: []string{"actions/*"}}))
+	require.Error(t, PinActions(context.Background(), false, CollectOptions{ExcludeFilters: []string{"actions/*"}}))
+
 	got = nil
 
 	require.NoError(t, PinActions(context.Background(), true, CollectOptions{}))

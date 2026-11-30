@@ -142,7 +142,7 @@ func TestAtomicWriteFile(t *testing.T) {
 	require.Len(t, entries, 1)
 }
 
-func TestRewriteFileUpdateLockedWritesPlainTags(t *testing.T) {
+func TestRewriteFileUpdateLockedWritesExactTags(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "wf.yml")
 
@@ -161,5 +161,5 @@ func TestRewriteFileUpdateLockedWritesPlainTags(t *testing.T) {
 
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
-	require.Equal(t, "steps:\n  - uses: actions/checkout@v4.0.0\n  - uses: actions/setup-go@v5\n", string(got))
+	require.Equal(t, "steps:\n  - uses: actions/checkout@v4.0.0\n  - uses: actions/setup-go@v5.1.0\n", string(got))
 }

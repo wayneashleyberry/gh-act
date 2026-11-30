@@ -54,8 +54,8 @@ release.
 
 If `.github/workflows/actions.lock` exists (see [`gh actions-lock`](https://github.com/github/gh-actions-lock)), the lockfile pins the commits, so `gh-act` changes behaviour:
 
-- `gh act update` writes plain tags (`actions/checkout@v5.0.0`), never SHAs, and `--pin` is ignored. Existing SHA pins become tags. It then runs `gh actions-lock --no-onboard` to refresh the lockfile, including transitive dependencies, without onboarding new workflows.
-- `gh act pin` simply runs `gh actions-lock`.
+- `gh act update` writes the exact latest tag (`actions/checkout@v5.1.0`), never a SHA or floating ref like `@v5`, and `--pin` is ignored. Existing SHA pins become tags. It then runs `gh actions-lock --no-onboard` to refresh the lockfile, including transitive dependencies, without onboarding new workflows.
+- `gh act pin` simply runs `gh actions-lock`, and rejects `--only`/`--exclude` since the extension can't be scoped that way.
 - `--dry-run` prints the `gh actions-lock` command instead of running it.
 
 Without a lockfile, `pin` and `update --pin` print a one-line tip (to stderr, and not when `CI` is set) recommending `gh actions-lock`.
